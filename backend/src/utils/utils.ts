@@ -162,8 +162,34 @@ export async function execFileLogged(cmd: string, args: string[], cwd: string) {
         child.stdout.on("data", (d) => process.stdout.write(d));
         child.stderr.on("data", (d) => process.stderr.write(d));
         child.on("error", reject);
-        child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} exited ${code}`))));
+        // A program stopped by a signal has no exit code: name the signal, so
+        // that a crash ("killed by SIGILL") is not reported as "exited null".
+        child.on("close", (code, signal) => (code === 0 ? resolve() : reject(new Error(
+            signal ? `${cmd} was killed by ${signal}` : `${cmd} exited ${code}`))));
     });
+}
+
+let astralLengthArgs: Promise<string[]> | undefined;
+
+/**
+ * Arguments that make ASTRAL report internal branch lengths in coalescent
+ * units, which the introgression scan reads as tau. ASTRAL 1.16 always did;
+ * later versions (ASTRAL-IV) default to substitution units and take
+ * `--length CULength` for the old behaviour. Looked up once from its help.
+ */
+export function astralCoalescentArgs(cmd = "astral"): Promise<string[]> {
+    if (!astralLengthArgs) {
+        astralLengthArgs = new Promise<string[]>((resolve) => {
+            let help = "";
+            const child = spawn(cmd, ["-h"]);
+            child.stdout.on("data", (d) => (help += d));
+            child.stderr.on("data", (d) => (help += d));
+            child.on("error", () => resolve([]));
+            child.on("close", () =>
+                resolve(help.includes("CULength") ? ["--length", "CULength"] : []));
+        });
+    }
+    return astralLengthArgs;
 }
 
 export function randomId(n = 16) { return randomBytes(n).toString('hex'); }
