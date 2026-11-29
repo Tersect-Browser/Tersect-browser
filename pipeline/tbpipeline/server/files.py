@@ -32,7 +32,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from .. import fetch, settings
@@ -651,9 +651,13 @@ def inspect(ref: dict, kind: str) -> dict:
 # -------------------------------------------------------------- routes --
 
 @router.get('/config')
-def get_config():
-    from . import assistant      # here, not at the top: it is optional (assistant.py)
-    return {'assistant': assistant.enabled(), 'assistant_model': assistant.model(),
+def get_config(request: Request):
+    """What the web app asks before anything else. Public, and the assistant
+    part depends on who asks: see assistant.provider()."""
+    from . import assistant, auth      # here, not at the top: it is optional (assistant.py)
+    role = auth.role(request)
+    return {'assistant': assistant.enabled(role), 'assistant_model': assistant.model(role),
+            'assistant_provider': assistant.provider(role),
             'max_upload': uploads.max_upload()}
 
 

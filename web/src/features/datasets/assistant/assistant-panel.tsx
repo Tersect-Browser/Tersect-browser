@@ -12,6 +12,7 @@ import {
   ChevronRightIcon,
   CircleAlertIcon,
   CircleHelpIcon,
+  CloudIcon,
   RotateCwIcon,
   ShieldCheckIcon,
   SquareIcon,
@@ -115,7 +116,7 @@ export function AssistantPanel({
 }) {
   const draftId = useWizardStore((s) => s.draft?.id)
   const buildId = useWizardStore((s) => s.draft?.build_id ?? null)
-  const { model } = useAssistantConfig()
+  const { model, external } = useAssistantConfig()
   const conversation = useConversation(draftId)
   const queryClient = useQueryClient()
   const [input, setInput] = useState("")
@@ -233,17 +234,25 @@ export function AssistantPanel({
       </header>
 
       <p className="flex shrink-0 gap-1.5 border-b bg-muted/50 px-3 py-2 text-t11 text-muted-foreground">
-        <ShieldCheckIcon className="mt-px size-3 shrink-0" />
+        {external ? (
+          <CloudIcon className="mt-px size-3 shrink-0" />
+        ) : (
+          <ShieldCheckIcon className="mt-px size-3 shrink-0" />
+        )}
         <span className="text-pretty">
-          Runs on this server with a local open-weight model
+          {external
+            ? "Runs on Claude, at Anthropic"
+            : "Runs on this server with a local open-weight model"}
           {model ? (
             <>
               {" "}
               (<span className="font-mono">{model}</span>)
             </>
           ) : null}
-          . No paper, file name or genotype leaves the machine. It fills in the
-          form; it cannot start a build.
+          {external
+            ? ". What you write here and what it reads (paper text, file names, table rows) is sent to Anthropic. Only master users have it. "
+            : ". No paper, file name or genotype leaves the machine. "}
+          It fills in the form; it cannot start a build.
         </span>
       </p>
 

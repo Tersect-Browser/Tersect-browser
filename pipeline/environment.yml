@@ -27,4 +27,5 @@ dependencies:
   - openpyxl=3.1.*       # dataset assistant: supplementary .xlsx tables
   - pip
   - pip:
-      - proposer-llm==0.1.0   # the dataset assistant (server/assistant.py)
+      - proposer-llm[claude]==0.2.0   # the dataset assistant (server/assistant.py); the extra is the Claude fallback
+      - tooluniverse==1.5.10          # search tools for the assistant's find-the-data skill (about 340 MB)

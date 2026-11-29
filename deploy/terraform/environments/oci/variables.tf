@@ -114,6 +114,32 @@ variable "public_site" {
   default     = false
 }
 
+variable "master_username" {
+  description = "User name of the master login, used only when master_password is set."
+  type        = string
+  default     = "master"
+}
+
+variable "master_password" {
+  description = "Password of the master login: a second login for managing datasets that may also use the assistant on Claude (assistant_claude_api_key). At least 12 characters, no $. Null: no master login."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "assistant_claude_api_key" {
+  description = "Anthropic API key. With it, a master user gets the dataset assistant on Claude when the machine runs no local model: every turn is billed to this key, and the conversation and what the assistant reads are sent to Anthropic. Needs master_password. Null: off."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "assistant_claude_model" {
+  description = "Claude model the assistant uses for a master user."
+  type        = string
+  default     = "claude-haiku-5-5"
+}
+
 variable "basic_auth_username" {
   description = "User name of the shared login."
   type        = string

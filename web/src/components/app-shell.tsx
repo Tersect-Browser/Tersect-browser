@@ -101,6 +101,8 @@ function useSignOut() {
   return async () => {
     await logout()
     await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey })
+    // Whether there is an assistant depends on who is signed in.
+    await queryClient.invalidateQueries({ queryKey: ["builder", "config"] })
     // Everything fetched from the builder was for the signed-in user.
     queryClient.removeQueries({
       predicate: ({ queryKey }) =>
@@ -114,10 +116,16 @@ function useSignOut() {
 
 function SignOut() {
   const signOut = useSignOut()
+  const { session } = useSession()
   return (
     <button
       type="button"
       className="rounded-lg px-2 py-1 whitespace-nowrap text-muted-foreground hover:bg-accent"
+      title={
+        session.username
+          ? `Signed in as ${session.username} (${session.role ?? "admin"})`
+          : undefined
+      }
       onClick={signOut}
     >
       Sign out

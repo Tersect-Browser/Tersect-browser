@@ -32,12 +32,18 @@ export interface AssistantConfig {
   enabled: boolean
   /** Model name for the privacy line, e.g. "qwen3:8b". */
   model: string | null
+  /** The model runs at Anthropic, not on this server: the panel says so. */
+  external: boolean
 }
 
 export function useAssistantConfig(): AssistantConfig {
   const config = useQuery(configQuery)
   const model = config.data?.assistant_model ?? null
   if (import.meta.env.DEV && ASSISTANT_MOCK)
-    return { enabled: true, model: model ?? "qwen3:8b, mock" }
-  return { enabled: config.data?.assistant === true, model }
+    return { enabled: true, model: model ?? "qwen3:8b, mock", external: false }
+  return {
+    enabled: config.data?.assistant === true,
+    model,
+    external: config.data?.assistant_provider === "claude",
+  }
 }

@@ -44,3 +44,11 @@ image_tag = "1.0.0"
 # snapshot_retention_days = 14
 
 # labels = { project = "tersect", owner = "you" }
+
+# A master login beside the shared one, and the dataset assistant on Claude for
+# it when the machine runs no local model. Every turn is billed to the key, and
+# the conversation and what the assistant reads are sent to Anthropic. Better
+# given as TF_VAR_master_password / TF_VAR_assistant_claude_api_key than
+# written here.
+# master_password          = "..."   # at least 12 characters, no $
+# assistant_claude_api_key = "sk-ant-..."

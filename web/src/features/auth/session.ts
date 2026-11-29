@@ -1,7 +1,9 @@
 /**
  * The builder's login (pipeline/tbpipeline/server/auth.py). Viewing datasets
  * never needs it; adding, changing and deleting them does when the server
- * has a login configured.
+ * has a login configured. There are two logins: an admin manages datasets,
+ * and a master may also use what the server restricts further (the
+ * assistant on Claude, which the server decides and reports in /api/config).
  */
 import { queryOptions, useQuery } from "@tanstack/react-query"
 
@@ -12,10 +14,17 @@ export interface Session {
   required: boolean
   authenticated: boolean
   username: string | null
+  /** Which login the session is for; null when not signed in. */
+  role: "master" | "admin" | null
 }
 
 /** No builder, or one without a login: nothing to sign in to. */
-const OPEN: Session = { required: false, authenticated: false, username: null }
+const OPEN: Session = {
+  required: false,
+  authenticated: false,
+  username: null,
+  role: null,
+}
 
 async function getSession(): Promise<Session> {
   try {

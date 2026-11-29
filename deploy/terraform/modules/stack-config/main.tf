@@ -76,6 +76,11 @@ locals {
 # --- Rendered files ----------------------------------------------------------
 
 locals {
+  # The app asks for a login to manage datasets on a public site, and
+  # wherever there is a master login (the builder's login is then on, so the
+  # shared login has to be able to sign in too, as the admin).
+  app_login = var.public_site || var.master_password != null
+
   env_file = templatefile("${path.module}/templates/env.tftpl", {
     name                       = var.name
     images                     = var.images
@@ -89,8 +94,12 @@ locals {
     mongo_root_password        = random_password.mongo_root.result
     clickhouse_admin_password  = random_password.clickhouse_admin.result
     clickhouse_reader_password = random_password.clickhouse_reader.result
-    admin_username             = var.public_site ? var.basic_auth_username : ""
-    admin_password             = var.public_site ? replace(local.basic_auth_password, "'", "\\'") : ""
+    admin_username             = local.app_login ? var.basic_auth_username : ""
+    admin_password             = local.app_login ? replace(local.basic_auth_password, "'", "\\'") : ""
+    master_username            = var.master_password != null ? var.master_username : ""
+    master_password            = var.master_password != null ? replace(var.master_password, "'", "\\'") : ""
+    assistant_claude_api_key   = var.assistant_claude_api_key != null ? var.assistant_claude_api_key : ""
+    assistant_claude_model     = var.assistant_claude_model
     enable_assistant           = var.enable_assistant
     assistant_model            = var.assistant_model
     assistant_context_chars    = var.assistant_context_chars

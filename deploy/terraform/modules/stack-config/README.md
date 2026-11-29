@@ -75,6 +75,10 @@ module "config" {
 | `database_name` | `string` | `"tersect_browser_gp"` | Name of the MongoDB application database. |
 | `mongo_username` | `string` | `"tersect"` | Name of the MongoDB application user. |
 | `clickhouse_low_memory` | `bool` | `true` | Apply the small-host ClickHouse settings (clickhouse/low-memory.xml). Set to false on a machine with 32 GB of memory or more to run ClickHouse with its own defaults. |
+| `master_username` | `string` | `"master"` | User name of the master login, used only when master_password is set. |
+| `master_password` | `string` | `null` | Password of the master login: a second login for managing datasets that may also use the assistant on Claude. Null: no master login. Setting it makes the app ask for a login even when public_site is off; the shared login then signs in as the admin. *(sensitive)* |
+| `assistant_claude_api_key` | `string` | `null` | Anthropic API key. With it a master user gets the assistant on Claude when the machine runs no local model: billed per turn, and the conversation and what the assistant reads are sent to Anthropic. Needs master_password. *(sensitive)* |
+| `assistant_claude_model` | `string` | `"claude-haiku-5-5"` | Claude model the assistant uses for a master user. |
 | `enable_assistant` | `bool` | `false` | Run the dataset assistant's local model (the ollama service of the compose file). Needs a machine with an NVIDIA GPU. |
 | `assistant_model` | `string` | `"qwen3:14b"` | Ollama model the assistant uses. It is downloaded on the machine at start. |
 | `assistant_context_chars` | `number` | `24000` | How many characters of context the builder sends to the model (TB_ASSISTANT_CONTEXT_CHARS). |

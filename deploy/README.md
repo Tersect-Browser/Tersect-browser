@@ -594,6 +594,51 @@ Before you turn it on:
   a cloud machine. If the assistant does not answer, check
   `sudo journalctl -u tersect` and `nvidia-smi` on the machine.
 
+### Without a GPU: Claude, for a master user
+
+A machine with no GPU (the Oracle Cloud free machine, or the default AWS and
+Google Cloud sizes) can run the assistant on the Claude API instead. It is
+offered to one login only, the master:
+
+```hcl
+master_password          = "..."          # at least 12 characters, no $
+assistant_claude_api_key = "sk-ant-..."   # from console.anthropic.com
+# master_username        = "master"
+# assistant_claude_model = "claude-haiku-5-5"
+```
+
+Give both as `TF_VAR_master_password` and `TF_VAR_assistant_claude_api_key`
+in your shell so they stay out of files; like the other passwords they
+end up in the Terraform state, so keep that private.
+
+Who gets what:
+
+| | Views datasets | Manages datasets | Assistant |
+|---|---|---|---|
+| Not signed in | on a public site | no | no |
+| Admin (the shared login) | yes | yes | only with a local model (`enable_assistant`) |
+| Master | yes | yes | the local model if there is one, otherwise Claude |
+
+Before you turn it on:
+
+- **It leaves the machine.** What a master writes in the panel and what the
+  assistant reads for them (paper text, file names, table rows) is sent to
+  Anthropic. The panel says so. This is the opposite of the local model's
+  promise, which is why admins do not get it.
+- **It is billed per use** to the API key, a small amount per turn on the
+  default model. Set a spend limit on the key in the Anthropic console.
+- **The app now asks for a login.** With a master password the app asks for
+  a login to manage datasets even when `public_site` is off; the shared
+  login signs in there as the admin.
+- **A local model wins.** With `enable_assistant = true` everyone who may
+  manage datasets uses the local model and Claude is not called.
+- **Not tested against the real API.** The Claude path is covered by tests
+  with a scripted stand-in; no request has been sent to Anthropic from here.
+
+With Docker Compose alone, the same settings are `TB_MASTER_PASSWORD` and
+`TB_ASSISTANT_CLAUDE_API_KEY` in `.env` (see `compose/.env.example`). The
+HPC deployment does not pass them through yet.
+
 Writing good prompts for the assistant is covered by
 [the prompt skill](../.claude/skills/tersect-dataset-prompt/SKILL.md).
 

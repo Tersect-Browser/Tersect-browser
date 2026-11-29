@@ -198,7 +198,7 @@ Other settings: `TB_MAX_UPLOAD` (bytes, no limit by default),
 ### Login
 
 Off by default: the builder is open to whoever can reach it, which suits a
-laptop or a site behind one password. With `TB_ADMIN_PASSWORD` set
+laptop or a site behind one password. With a password set
 (`server/auth.py`), every request needs a session except `GET /api/session`,
 `POST /api/login`, `POST /api/logout` and `GET /api/config`. This is decided
 in one middleware and by default, so a new route is protected without
@@ -210,21 +210,41 @@ for the login (the web app's *Sign in*).
 |---|---|
 | `TB_ADMIN_USER` | User name (default `admin`) |
 | `TB_ADMIN_PASSWORD` | Password; setting it switches the login on |
+| `TB_MASTER_USER` | User name of the master login (default `master`) |
+| `TB_MASTER_PASSWORD` | Its password; setting it creates the master login (and switches the login on) |
 | `TB_SESSION_HOURS` | Length of a session (default 12) |
-| `TB_SESSION_SECRET` | Signs the session cookie (default: derived from the password, so a new password ends every session) |
+| `TB_SESSION_SECRET` | Signs the session cookie (default: derived from the passwords, so a new password ends every session) |
 
-The session is a signed, `HttpOnly`, `SameSite=Strict` cookie; there is no
-server-side store. Five wrong passwords from one address within five minutes
-block further attempts from it for the rest of that time. One login, not
-user accounts: everyone who has it can do everything.
+There are three kinds of visitor, and two logins rather than user accounts:
+
+| | Views datasets | Adds, changes, deletes | Assistant on the local model | Assistant on Claude |
+|---|---|---|---|---|
+| Not signed in | yes | no | no | no |
+| Admin | yes | yes | yes | no |
+| Master | yes | yes | yes | yes |
+
+Everyone who has a login can do everything that login can. On a server with
+no login at all, everybody who reaches the builder can manage datasets and
+nobody is a master.
+
+The session is a signed, `HttpOnly`, `SameSite=Strict` cookie that carries
+the user name and the role; there is no server-side store. Five wrong
+passwords from one address within five minutes block further attempts from
+it for the rest of that time.
 
 ### Dataset assistant
 
 An optional chat panel in the wizard (contract
-`web/src/features/datasets/assistant/types.ts`). The assistant is the Tersect
-pack of [proposer-llm](https://github.com/daviddamilola/proposer), mounted by
-`server/assistant.py`; the loop, the tools and their tests live in that
-package. It reads papers, folder
+`web/src/features/datasets/assistant/types.ts`). It runs on
+[proposer-llm](https://github.com/daviddamilola/proposer), which brings the
+turn loop, the model clients and the readers, with their tests. What is
+specific to Tersect Browser lives here: the pack in
+`tbpipeline/assistant_pack` (what the model is told about the wizard form,
+and the propose tools that map onto it; tests in
+`tests/test_assistant_pack.py`), mounted by `server/assistant.py`. Change the
+assistant's behaviour for this app in the pack, not in the package. To try
+the pack in a terminal: `proposer chat --pack tbpipeline.assistant_pack:pack`.
+It reads papers, folder
 listings and supplementary tables and *proposes* form values; it cannot save,
 build or delete anything, and proposals only enter the manifest when the user
 accepts them in the form, through the usual validation. The server checks
@@ -247,6 +267,55 @@ absent.
 | `TB_ASSISTANT_TIMEOUT` | Seconds per turn, default 600 |
 | `TB_ASSISTANT_CONTEXT_CHARS` | Prompt budget in characters (older tool results are shortened first). 14000 for an 8k model context (compose default), 24000 for 16k |
 | `TB_ASSISTANT_REASONING` | `reasoning_effort` sent to the server, default `none` (no thinking); `default` omits it |
+
+**Without a GPU: Claude, for a master user.** A server that cannot run a
+local model can fall back to the Claude API. It is used only while
+`TB_ASSISTANT_URL` is empty, and only for someone signed in with the master
+login; an admin then has no assistant, and `POST /api/assistant` answers 403.
+Two things make this a master's decision: every turn is billed to the key,
+and the conversation and whatever the assistant reads (paper text, file
+names, table rows) are sent to Anthropic. The panel says so in place of the
+"nothing leaves the machine" line. `GET /api/config` reports
+`assistant_provider` (`local`, `claude` or null) for whoever asks.
+
+| Variable | |
+|---|---|
+| `TB_ASSISTANT_CLAUDE_API_KEY` | An Anthropic API key (`ANTHROPIC_API_KEY` is read too). Needs `TB_MASTER_PASSWORD` to be of any use |
+| `TB_ASSISTANT_CLAUDE_MODEL` | Default `claude-haiku-5-5` |
+| `TB_ASSISTANT_CLAUDE_EFFORT` | `low`, `medium`, `high`, `xhigh` or `max`; default is the model's own (`medium` on Haiku) |
+| `TB_ASSISTANT_CLAUDE_MAX_TOKENS` | Per model response, default 16000 |
+
+Needs proposer-llm 0.2 or later with its `claude` extra (the `anthropic`
+package).
+
+**Finding the data.** The model cannot search the web, and papers often name
+their variant calls without linking them. With the `tooluniverse` package
+installed the pack pins a skill (`find-the-data`, in
+`tbpipeline/assistant_pack/`) with twelve read tools:
+
+- **`search_web`**: a general web search, for data on a project's own site
+  or an institute's file server. Written in the pack (`find.py`) over
+  ToolUniverse's search, so that the model gives a query and a count and
+  nothing else. The query goes to public search engines.
+- **`search_variant_archive`**: studies in the European Variation Archive,
+  with the folder their VCFs are in. Written in the pack.
+- **Ten of [ToolUniverse](https://github.com/mims-harvard/ToolUniverse)'s
+  own tools**: the data links Europe PMC holds for a paper, search and file
+  listing on Zenodo, Dryad, Figshare and BioStudies, and DataCite search.
+
+The pack names the tools and writes the method; the model cannot pick other
+ToolUniverse tools. What a search finds is opened with the usual readers
+(`list_directory`, `read_paper`) before anything is proposed, and proposals
+go through the same link checks as always. Twelve more tools are too many
+for a small local model, so the skill is in force only for turns on Claude
+unless told otherwise, and never while a failed build is being explained.
+
+| Variable | |
+|---|---|
+| `TB_ASSISTANT_FIND_DATA` | `claude` (default): only for turns on Claude. `always`: also on the local model. `off`: never |
+
+The package adds about 340 MB to the pipeline image (56 packages, among them
+pandas and faiss). Without it the skill is simply absent.
 
 With Ollama on a Mac, run it natively (Docker on macOS has no GPU) and point
 the builder at the host:
@@ -278,8 +347,9 @@ malformed calls are answered with the validation error and the model may try
 again. Thinking is turned off and any `<think>` output is removed before it
 is streamed. Models that cannot call tools get a clear error.
 `pytest tests/test_assistant.py` checks the mounting here (settings, the
-config endpoint, one turn against a fake model server); the assistant's own
-tests are in the proposer repository.
+config endpoint, who gets which model, one turn against a fake model server)
+and `pytest tests/test_assistant_pack.py` the pack; the engine's own tests
+are in the proposer repository.
 
 ## Towards uploads from the UI
 

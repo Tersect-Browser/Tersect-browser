@@ -82,6 +82,12 @@ services:
       # With a password here the builder asks for a login; viewing stays open.
       TB_ADMIN_USER: ${TB_ADMIN_USER:-}
       TB_ADMIN_PASSWORD: ${TB_ADMIN_PASSWORD:-}
+      # A second login that may also use the assistant on Claude.
+      TB_MASTER_USER: ${TB_MASTER_USER:-}
+      TB_MASTER_PASSWORD: ${TB_MASTER_PASSWORD:-}
+      TB_ASSISTANT_CLAUDE_API_KEY: ${TB_ASSISTANT_CLAUDE_API_KEY:-}
+      TB_ASSISTANT_CLAUDE_MODEL: ${TB_ASSISTANT_CLAUDE_MODEL:-claude-haiku-5-5}
+      TB_ASSISTANT_FIND_DATA: ${TB_ASSISTANT_FIND_DATA:-claude}
       TB_ASSISTANT_URL: ${TB_ASSISTANT_URL:-}
       TB_ASSISTANT_MODEL: ${TB_ASSISTANT_MODEL:-qwen3:14b}
       TB_ASSISTANT_CONTEXT_CHARS: ${TB_ASSISTANT_CONTEXT_CHARS:-24000}

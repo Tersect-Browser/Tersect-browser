@@ -87,6 +87,12 @@ export interface BuilderConfig {
   assistant: boolean
   /** Model the assistant runs on, e.g. "qwen3:8b" (shown in the panel). */
   assistant_model?: string | null
+  /**
+   * Where that model runs for whoever asked: on this server ("local") or at
+   * Anthropic ("claude", offered to a master user only). The answer depends
+   * on the session, so it is fetched again after signing in or out.
+   */
+  assistant_provider?: "local" | "claude" | null
   /** Largest upload the server accepts, in bytes (null = no limit). */
   max_upload: number | null
 }

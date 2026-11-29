@@ -26,6 +26,11 @@ module "config" {
   allowed_cidrs       = var.allowed_cidrs
   public_site         = var.public_site
 
+  master_username          = var.master_username
+  master_password          = var.master_password
+  assistant_claude_api_key = var.assistant_claude_api_key
+  assistant_claude_model   = var.assistant_claude_model
+
   # No GPU in the free allowance, so no local model.
   enable_assistant      = false
   clickhouse_low_memory = var.clickhouse_low_memory

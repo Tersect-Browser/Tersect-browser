@@ -129,6 +129,52 @@ variable "clickhouse_low_memory" {
 
 # --- Dataset assistant -------------------------------------------------------
 
+variable "master_username" {
+  description = "User name of the master login, used only when master_password is set."
+  type        = string
+  default     = "master"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._-][A-Za-z0-9._@-]{0,63}$", var.master_username))
+    error_message = "master_username may contain letters, digits, dot, underscore, hyphen and, after the first character, @."
+  }
+}
+
+variable "master_password" {
+  description = "Password of the master login: a second login for managing datasets that may also use the assistant on Claude (assistant_claude_api_key). Null: no master login. Setting it makes the app ask for a login to manage datasets even when public_site is off; the shared login then signs in as the admin."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.master_password == null || (length(coalesce(var.master_password, "x")) >= 12 && !strcontains(coalesce(var.master_password, "x"), "$"))
+    error_message = "master_password must be at least 12 characters and must not contain $."
+  }
+}
+
+variable "assistant_claude_api_key" {
+  description = "Anthropic API key. With it, a master user gets the dataset assistant on Claude when the machine runs no local model (enable_assistant is off): every turn is billed to this key, and the conversation and what the assistant reads are sent to Anthropic. Needs master_password. Null: no assistant without a local model."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.assistant_claude_api_key == null || can(regex("^[A-Za-z0-9_-]{20,}$", var.assistant_claude_api_key))
+    error_message = "assistant_claude_api_key does not look like an API key (letters, digits, - and _ only)."
+  }
+}
+
+variable "assistant_claude_model" {
+  description = "Claude model the assistant uses for a master user."
+  type        = string
+  default     = "claude-haiku-5-5"
+
+  validation {
+    condition     = can(regex("^claude-[a-z0-9.-]+$", var.assistant_claude_model))
+    error_message = "assistant_claude_model must be a Claude model id such as claude-haiku-5-5."
+  }
+}
+
 variable "enable_assistant" {
   description = "Run the dataset assistant's local model (the ollama service of the compose file). Needs a machine with an NVIDIA GPU."
   type        = bool
