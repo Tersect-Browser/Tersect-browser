@@ -55,9 +55,15 @@ def run_phylonet(jar, nexus):
 
 
 def parse_logl(output):
-    m = re.search(r"^(-?\d+\.\d+):", output, re.MULTILINE)
+    # The likelihood starts a result line, before the network: "-10.2043: (...".
+    # Java prints one close to zero as "-9.3E-4", which few windows or nearly
+    # identical gene trees produce.
+    m = re.search(r"^(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?):", output, re.MULTILINE)
     if not m:
-        raise ValueError("Could not find logL")
+        raise ValueError(
+            "PhyloNet gave no likelihood. Its output ended with: "
+            + (output.strip()[-300:] or "(nothing)")
+        )
     return float(m.group(1))
 
 

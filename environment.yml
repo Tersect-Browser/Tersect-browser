@@ -12,7 +12,7 @@ dependencies:
   - bcftools=1.21
   - htslib=1.21      # bgzip, tabix
   - samtools=1.21
-  - aster=1.16
+  - aster=1.25       # ASTRAL. 1.16's linux-aarch64 build dies with SIGILL on every input
   - biopython=1.85
   - ete3=3.1.3
 

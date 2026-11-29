@@ -20,7 +20,7 @@ import * as path from 'node:path';
 import { generateTreeAsync } from '../controllers/generateTree';
 import SpeciesTreeCache from '../models/SpeciesTreeCache';
 import { publishSSE } from '../routers/sse';
-import { accessionsKey, sanitizeTreeStr, execFileLogged } from './utils';
+import { accessionsKey, astralCoalescentArgs, sanitizeTreeStr, execFileLogged } from './utils';
 
 export async function cleanDatabase() {
     // Clean up unfinished trees.
@@ -252,7 +252,8 @@ export async function ensureBuildSpeciesTree(opts: {
                 ? { bin: opts.astralCmd[0], args: opts.astralCmd.slice(1) }
                 : { bin: 'astral', args: [] };
 
-            const args = cmd.args.concat(['-i', allChrTreesPath, '-o', astralTreePath]);
+            const args = cmd.args.concat(await astralCoalescentArgs(cmd.bin),
+                                         ['-i', allChrTreesPath, '-o', astralTreePath]);
             publishSSE(keyForSSE, 'progress', { datasetId, accKey, stage: 'astral', message: 'running' });
             await execFileLogged(cmd.bin, args, tmpRoot);
 

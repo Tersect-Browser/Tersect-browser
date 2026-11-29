@@ -62,6 +62,19 @@ RUN if [ "${TARGETARCH:-amd64}" = "arm64" ]; then \
     fi \
  && micromamba clean -a -y
 
+# The tree programs are prebuilt binaries that differ by platform, and one that
+# does not run on this machine only shows when an analysis is asked for (ASTRAL
+# 1.16 from Bioconda died with "Illegal instruction" on arm64). Run each once
+# on a three-tree, five-taxon input and check the species tree it returns.
+RUN set -e; export PATH="/opt/conda/envs/tersect/bin:$PATH"; cd "$(mktemp -d)"; \
+    printf '%s\n' '((A:1,B:1):1,(C:1,D:1):1,E:2);' '((A:1,C:1):1,(B:1,D:1):1,E:2);' \
+                  '((A:1,B:1):1,(C:1,D:1):1,E:2);' > trees.nwk; \
+    astral --length CULength -i trees.nwk -o species.nwk; \
+    grep -q '(C,D)' species.nwk || { echo "astral: unexpected tree: $(cat species.nwk)"; exit 1; }; \
+    printf '%s\n' '4' 'A 0 1 4 5' 'B 1 0 4 5' 'C 4 4 0 2' 'D 5 5 2 0' > dist.phy; \
+    rapidnj -i pd dist.phy > nj.nwk; \
+    grep -q 'A' nj.nwk || { echo "rapidnj: no tree"; exit 1; }
+
 # Lookup order: venv first (its python3 has numpy for merge_phylip.py), then
 # the conda env for bcftools, tabix, bgzip, samtools and astral.
 ENV PATH="/opt/venv/bin:/opt/conda/envs/tersect/bin:${PATH}"
