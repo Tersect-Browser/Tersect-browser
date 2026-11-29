@@ -109,11 +109,12 @@ def run(monkeypatch):
     client = TestClient(app)
 
     def go(fake, message='Replicate 10.1111/tpj.12616', form=None, step='reference',
-           build=None, think=False, history=()):
+           build=None, think=False, history=(), **context):
         monkeypatch.setattr(engine, 'transport', httpx.MockTransport(fake))
         response = client.post('/api/assistant', json={
             'messages': list(history) + [{'role': 'user', 'content': message}],
-            'context': {'draft_id': None, 'step': step, 'form': form, 'build': build},
+            'context': {'draft_id': None, 'step': step, 'form': form, 'build': build,
+                        **context},
             'think': think})
         assert response.status_code == 200, response.text
         return events_of(response)
@@ -591,3 +592,60 @@ def test_the_variant_archive_is_searched_by_every_word(monkeypatch):
     assert '2 studies' in search('triticum') and 'PRJEB106343' in search('prjeb106343')
     assert search('barley').startswith('No study')
     assert fetched == [find.EVA_STUDIES]             # the list is fetched once and kept
+
+
+# -------------------------------------- adding to an existing dataset --
+
+BASE = {'dataset': 'Tomato SL2.50', 'accessions': ['RF_001', 'RF_003']}
+FOLDER_CALL = {'base_url': SGN, 'pattern': '*.vcf.gz', 'name_regex': r'^(RF_\d+)',
+               'source': 'Folder listing 150_VCFs_2.50'}
+
+
+def test_accessions_the_dataset_already_has_are_left_out(run, web):
+    fake = FakeModel(tool_reply(call(0, 'propose_accessions', FOLDER_CALL)),
+                     text_reply('One new accession; two were already there.'))
+    (accessions,) = proposals(run(fake, step='accessions', base=BASE))
+    assert [r['name'] for r in accessions['payload']['rows']] == ['RF_002']
+    assert accessions['title'] == 'Add 1 accession' and accessions['applicable']
+    assert '2 already in the dataset, left out' in accessions['note']
+    # The model is told what the dataset holds, and what the server did about it.
+    system = fake.requests[0]['messages'][0]['content']
+    assert 'MODE: adding accessions to the existing dataset "Tomato SL2.50"' in system
+    assert 'It already has 2 accessions (RF_001, RF_003)' in system
+    result = fake.requests[1]['messages'][-1]['content']
+    assert '2 were left out because "Tomato SL2.50" already has them' in result
+
+
+def test_nothing_new_to_add_is_said_and_not_applicable(run, web):
+    base = dict(BASE, accessions=['RF_001', 'RF_002', 'RF_003'])
+    fake = FakeModel(tool_reply(call(0, 'propose_accessions', FOLDER_CALL)),
+                     text_reply('The dataset already has all three.'))
+    (accessions,) = proposals(run(fake, step='accessions', base=base))
+    assert accessions['payload']['rows'] == [] and not accessions['applicable']
+    assert 'Nothing new to add from these files' in fake.requests[1]['messages'][-1]['content']
+
+
+def test_reference_and_options_are_fixed_when_adding(run, web):
+    fake = FakeModel(
+        tool_reply(call(0, 'propose_reference', {'fasta_url': FASTA, 'reference_id': 'SL2.50',
+                                                 'source': 'SGN'}),
+                   call(1, 'propose_options', {'types': 'snps', 'source': 'user'})),
+        text_reply('The reference and options stay as they are.'))
+    events = run(fake, step='accessions', base=BASE)
+    assert proposals(events) == []
+    results = [m['content'] for m in fake.requests[1]['messages'] if m['role'] == 'tool']
+    assert 'its reference cannot be changed. Propose accessions only.' in results[0]
+    assert 'its options cannot be changed' in results[1]
+
+
+def test_a_new_dataset_is_not_treated_as_adding(run, web):
+    fake = FakeModel(tool_reply(call(0, 'propose_accessions', FOLDER_CALL)), text_reply('Done.'))
+    (accessions,) = proposals(run(fake, step='accessions'))
+    assert len(accessions['payload']['rows']) == 3
+    assert 'MODE:' not in fake.requests[0]['messages'][0]['content']
+
+
+def test_unknown_accessions_of_the_base_dataset_make_it_ask():
+    lines = assistant_pack.summarise_base({'dataset': 'Tomato', 'accessions': []})
+    assert 'could not be read: ask the user which to add' in lines[1]
+    assert assistant_pack.summarise_base(None) == []
