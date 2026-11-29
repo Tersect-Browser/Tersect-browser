@@ -310,6 +310,14 @@ go through the same link checks as always. Twelve more tools are too many
 for a small local model, so the skill is in force only for turns on Claude
 unless told otherwise, and never while a failed build is being explained.
 
+**Adding to an existing dataset.** For a draft made with *Add accessions*,
+`server/assistant.py` reads the draft and the dataset's manifest and tells the
+pack which dataset it is and which accessions it already has
+(`context["base"]`; a client cannot set it). The pack tells the model, leaves
+those accessions out of every proposal, saying how many, and refuses
+reference and options proposals, which are fixed in that mode. Pointing it at
+the folder a dataset was built from therefore offers only what is new.
+
 | Variable | |
 |---|---|
 | `TB_ASSISTANT_FIND_DATA` | `claude` (default): only for turns on Claude. `always`: also on the local model. `off`: never |

@@ -8,6 +8,12 @@ client sends the form as context:
 
 and applies accepted cards to the form itself, so apply() is not implemented.
 
+When the draft adds accessions to an existing dataset the builder adds
+context["base"] = {"dataset": name, "accessions": [names it already has]}
+(server/assistant.py; a client cannot set it). The model is then told so, the
+accessions the dataset holds are left out of every proposal, and the
+reference and options, which are fixed, cannot be proposed.
+
 Finding the data. A paper often names its variant calls without linking them,
 and the model cannot search the web. With the tooluniverse package installed
 the pack can pin a skill that searches the web, the repositories data are
@@ -151,6 +157,24 @@ def summarise_form(form: dict | None) -> list[str]:
             ' (%s)' % options['snpeffDb'] if options.get('snpeffDb') else '',
             options.get('types'), 'yes' if options.get('homozygous') else 'no',
             '; uses an existing index' if options.get('useIndex') else ''))
+    return lines
+
+
+def summarise_base(base: dict | None) -> list[str]:
+    """What the model must know when accessions are added to a dataset."""
+    if not base:
+        return []
+    names = [name for name in base.get('accessions') or [] if name]
+    lines = ['MODE: adding accessions to the existing dataset "%s". Its reference and '
+             'options are fixed: do not propose them, and use only VCFs called against '
+             'that reference.' % base['dataset']]
+    if names:
+        lines.append('It already has %d accessions (%s). The server leaves those out of a '
+                     'proposal; tell the user how many were new and how many it already had.'
+                     % (len(names), _names(names, 40)))
+    else:
+        lines.append('The accessions it already has could not be read: ask the user which '
+                     'to add rather than proposing a whole folder.')
     return lines
 
 
@@ -342,6 +366,7 @@ homozygous true|false."""
     def describe(self, turn: Turn) -> list[str]:
         context = turn.context
         lines = ['Current wizard step: %s' % (context.get('step') or 'unknown')]
+        lines += summarise_base(propose.adding_to(turn))
         lines += summarise_form(context.get('form'))
         build = summarise_build(context.get('build'))
         if build:

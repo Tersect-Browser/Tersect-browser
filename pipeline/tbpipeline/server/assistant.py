@@ -35,15 +35,22 @@ conversation and whatever the assistant reads (paper text, file names,
 table rows) are sent to Anthropic. The panel says so. An admin has the
 assistant when it runs on the local model, and not otherwise.
 
+For a draft that adds accessions to an existing dataset, the pack is told
+which dataset and which accessions it already has (context["base"]), read
+here from the draft and the dataset's manifest, so that it does not propose
+the same VCFs again.
+
 Without the proposer-llm package the builder still runs: the assistant is
 reported as off (/api/config) and POST /api/assistant answers 503.
 """
+import asyncio
+import logging
 import os
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from . import auth
+from . import auth, builds, drafts
 
 try:
     from proposer import engine, llm, server, settings
@@ -57,6 +64,7 @@ except ImportError:          # a proposer-llm from before it had a Claude backen
     claude = None
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 LOCAL, CLAUDE = 'local', 'claude'
 CLAUDE_ONLY_FOR_MASTER = ('On this server the assistant runs on Claude, which only a '
                           'master user may use.')
@@ -105,6 +113,31 @@ def model(role: str | None = None) -> str | None:
     return claude.model() if where == CLAUDE else llm.model()
 
 
+def base_of(draft_id) -> dict | None:
+    """{'dataset', 'accessions'} for a draft that adds accessions to an
+    existing dataset; None for any other draft, or when it cannot be told."""
+    if not isinstance(draft_id, str) or not draft_id:
+        return None
+    try:
+        draft = drafts.collection().find_one({'_id': draft_id},
+                                             {'mode': 1, 'base_dataset': 1}) or {}
+    except Exception:          # no database: the assistant still answers
+        log.warning('Could not read draft %s for the assistant', draft_id, exc_info=True)
+        return None
+    dataset = draft.get('base_dataset')
+    if draft.get('mode') != 'add' or not dataset:
+        return None
+    names = []
+    try:
+        path = builds.last_manifest(dataset)
+        samples = builds.manifest_data(path).get('samples') if path else None
+        names = [sample['name'] for sample in samples or []
+                 if isinstance(sample, dict) and isinstance(sample.get('name'), str)]
+    except Exception:          # the pack then asks instead of proposing a folder
+        log.warning('Could not read the accessions of %s', dataset, exc_info=True)
+    return {'dataset': dataset, 'accessions': names}
+
+
 @router.post('/assistant')
 async def post_assistant(request: Request):
     if not installed():
@@ -129,6 +162,11 @@ async def post_assistant(request: Request):
     # The pack decides by this what it may add to the turn (its find-the-data
     # skill is for Claude). Set here, whatever the client sent.
     body.context['provider'] = where
+    base = await asyncio.to_thread(base_of, body.context.get('draft_id'))
+    if base:
+        body.context['base'] = base
+    else:
+        body.context.pop('base', None)
     # A proposer-llm from before it had backends takes no third argument.
     stream = (server.event_stream(pack, body, claude) if where == CLAUDE
               else server.event_stream(pack, body))

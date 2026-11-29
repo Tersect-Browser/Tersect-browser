@@ -345,3 +345,57 @@ def test_a_bad_request_is_refused_before_the_stream(site):
     assert site.post('/api/assistant', content=b'not json').status_code == 422
     assert site.post('/api/assistant', json={'messages': [
         {'role': 'assistant', 'content': 'Hello'}]}).status_code == 400
+
+
+# --------------------------------------- adding to an existing dataset --
+
+class FakeDrafts:
+    def __init__(self, *docs):
+        self.docs = {doc['_id']: doc for doc in docs}
+
+    def find_one(self, query, projection=None):
+        return self.docs.get(query['_id'])
+
+
+@pytest.fixture
+def stored(monkeypatch, tmp_path):
+    """An add-mode draft for a dataset with two accessions, and a new-dataset draft."""
+    manifest = tmp_path / 'manifest.yaml'
+    manifest.write_text('dataset: {id: Tomato}\nreference: {id: SL2.50, fasta: ref.fa}\n'
+                        'samples:\n  - {name: RF_001, vcf: a.vcf.gz}\n'
+                        '  - {name: RF_003, vcf: c.vcf.gz}\n')
+    monkeypatch.setattr(assistant.drafts, 'collection', lambda: FakeDrafts(
+        {'_id': 'adding', 'mode': 'add', 'base_dataset': 'Tomato'},
+        {'_id': 'fresh', 'mode': 'new', 'base_dataset': None}))
+    monkeypatch.setattr(assistant.builds, 'last_manifest',
+                        lambda dataset: str(manifest) if dataset == 'Tomato' else None)
+
+
+def test_the_base_dataset_of_an_add_draft_is_read_from_the_server(stored):
+    assert assistant.base_of('adding') == {'dataset': 'Tomato', 'accessions': ['RF_001', 'RF_003']}
+    assert assistant.base_of('fresh') is None
+    assert assistant.base_of('no-such-draft') is None
+    assert assistant.base_of(None) is None and assistant.base_of({'$ne': ''}) is None
+
+
+def test_a_dataset_without_a_readable_manifest_still_counts_as_adding(stored, monkeypatch):
+    monkeypatch.setattr(assistant.builds, 'last_manifest', lambda dataset: None)
+    assert assistant.base_of('adding') == {'dataset': 'Tomato', 'accessions': []}
+
+
+def test_a_database_that_is_down_does_not_stop_the_assistant(monkeypatch):
+    def down():
+        raise RuntimeError('no database')
+    monkeypatch.setattr(assistant.drafts, 'collection', down)
+    assert assistant.base_of('adding') is None
+
+
+def test_the_pack_gets_the_base_from_the_server_not_the_client(stored, run, monkeypatch):
+    seen = []
+    real = assistant.pack.describe
+    monkeypatch.setattr(assistant.pack, 'describe',
+                        lambda turn: seen.append(turn.context.get('base')) or real(turn))
+    spoofed = {'dataset': 'Other', 'accessions': []}
+    run(FakeModel(text_reply('Hello.')), 'Hi', draft_id='adding', base=spoofed)
+    run(FakeModel(text_reply('Hello.')), 'Hi', draft_id='fresh', base=spoofed)
+    assert seen == [{'dataset': 'Tomato', 'accessions': ['RF_001', 'RF_003']}, None]

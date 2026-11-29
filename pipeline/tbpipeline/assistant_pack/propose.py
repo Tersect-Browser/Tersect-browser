@@ -176,7 +176,22 @@ def _absolute(url: str, base: str | None) -> str:
 
 # ----------------------------------------------------------- tools --
 
+def adding_to(turn) -> dict | None:
+    """What the builder says about the dataset being added to (context["base"]:
+    {"dataset": name, "accessions": [names]}), or None for a new dataset."""
+    base = turn.context.get('base')
+    return base if isinstance(base, dict) and base.get('dataset') else None
+
+
+def _fixed_when_adding(turn, what: str):
+    base = adding_to(turn)
+    if base:
+        raise ToolError('accessions are being added to the existing dataset "%s": its %s '
+                        'cannot be changed. Propose accessions only.' % (base['dataset'], what))
+
+
 async def propose_reference(args: ReferenceArgs, turn):
+    _fixed_when_adding(turn, 'reference')
     urls = [u.strip() for u in (args.fasta_url, args.gff_url) if u and u.strip()]
     checks = await _checks(urls)
     payload = {'fasta': None, 'gff': None,
@@ -247,13 +262,20 @@ async def propose_accessions(args: AccessionsArgs, turn):
             'list_directory on %s and propose the exact file names it lists.'
             % (len(prepared), prepared[0][1], ' and '.join(folders[:2])))
 
-    rows, missing, taken, renamed, already = [], [], set(), 0, 0
+    rows, missing, taken, renamed, already, in_dataset = [], [], set(), 0, 0, 0
     existing = {(a.get('name') or '') for a in ((form or {}).get('accessions') or [])}
+    # When adding to a dataset, what it already holds is left out too: the
+    # same VCF must not come in a second time.
+    adding = adding_to(turn)
+    held = set(adding.get('accessions') or []) if adding else set()
     for row, url in prepared:
         original = row.name.strip()
         name = original if NAME_PATTERN.match(original) else fix_name(original)
         if name != original:
             renamed += 1
+        if name in held or original in held:
+            in_dataset += 1
+            continue
         if name in existing:
             already += 1
             continue
@@ -291,6 +313,8 @@ async def propose_accessions(args: AccessionsArgs, turn):
         parts.append('%s renamed to fit the name rule' % _plural(renamed, 'name'))
     if already:
         parts.append('%d already in the form' % already)
+    if in_dataset:
+        parts.append('%d already in the dataset, left out' % in_dataset)
     note = '; '.join(parts)
     title = args.title or 'Add %s' % _plural(len(rows) or total, 'accession')
     proposal = _proposal('accessions', title, note, args.source, links, more,
@@ -302,7 +326,12 @@ async def propose_accessions(args: AccessionsArgs, turn):
         ', %d missing' % len(missing) if missing else '',
         ' (unreachable: %s%s)' % (', '.join(failed_names), ' …' if unreachable > 5 else '')
         if unreachable else '')
-    if not rows:
+    if in_dataset:
+        summary += ' %d were left out because "%s" already has them.' % (
+            in_dataset, adding['dataset'])
+    if not rows and in_dataset and not missing:
+        summary += ' Nothing new to add from these files: say so.'
+    elif not rows:
         summary += ' Nothing can be applied; check the URLs (list_directory) and try again.'
     return proposal, summary
 
@@ -375,6 +404,7 @@ async def propose_rename_map(args: RenameMapArgs, turn):
 
 
 async def propose_options(args: OptionsArgs, turn):
+    _fixed_when_adding(turn, 'options')
     payload = {'effects': args.effects, 'snpeff_db': (args.snpeff_db or '').strip() or None,
                'types': args.types, 'homozygous': args.homozygous}
     if payload['snpeff_db'] and not payload['effects']:
