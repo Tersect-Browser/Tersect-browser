@@ -1,0 +1,12 @@
+{
+  // The dev databases (MongoDB, ClickHouse) and build files live under
+  // test-data/ and change constantly. Watching them floods the editor's file
+  // watcher until it drops events, and Source Control then stops refreshing.
+  "files.watcherExclude": {
+    "**/test-data/**": true,
+    "**/dist/**": true
+  },
+  "search.exclude": {
+    "**/test-data/**": true
+  }
+}
