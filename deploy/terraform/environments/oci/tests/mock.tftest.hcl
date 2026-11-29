@@ -147,6 +147,39 @@ run "public_site" {
   }
 }
 
+run "master_login_and_claude" {
+  command = apply
+
+  variables {
+    master_password          = "the owner's pass"
+    assistant_claude_api_key = "test-key-0123456789abcdef"
+  }
+
+  assert {
+    condition     = strcontains(module.config.env_file, "TB_MASTER_USER=master\nTB_MASTER_PASSWORD='the owner\\'s pass'")
+    error_message = "The master login must reach the builder."
+  }
+
+  assert {
+    condition     = strcontains(module.config.env_file, "TB_ASSISTANT_CLAUDE_API_KEY=test-key-0123456789abcdef\nTB_ASSISTANT_CLAUDE_MODEL=claude-haiku-5-5")
+    error_message = "The Claude key and model must reach the builder."
+  }
+
+  assert {
+    condition     = strcontains(module.config.env_file, "TB_ADMIN_USER=tersect\n") && !strcontains(module.config.env_file, "TB_ADMIN_PASSWORD=''")
+    error_message = "With a master login the shared login must be able to sign in to the app as the admin."
+  }
+}
+
+run "no_master_login_by_default" {
+  command = apply
+
+  assert {
+    condition     = strcontains(module.config.env_file, "TB_MASTER_USER=\nTB_MASTER_PASSWORD=''") && strcontains(module.config.env_file, "TB_ASSISTANT_CLAUDE_API_KEY=\n")
+    error_message = "Without a master password there must be no master login and no Claude key."
+  }
+}
+
 run "rejects_no_images_at_all" {
   command = plan
 
